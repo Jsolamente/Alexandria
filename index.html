@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AlexandrIA — Seguimiento preventivo</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:#f4f7fb;min-height:100vh;}
+    button{font-family:inherit;}
+    input,select,textarea{font-family:inherit;}
+    ::-webkit-scrollbar{width:6px;height:6px;}
+    ::-webkit-scrollbar-track{background:#f1f1f1;}
+    ::-webkit-scrollbar-thumb{background:#c1c1c1;border-radius:3px;}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+  const { useState, useEffect, useRef } = React;
+
+  // Reemplaza window.storage con localStorage para uso fuera de Claude
+  const storage = {
+    get: (key) => {
+      try {
+        const val = localStorage.getItem(key);
+        return val ? { value: val } : null;
+      } catch(e) { return null; }
+    },
+    set: (key, value) => {
+      try { localStorage.setItem(key, value); return true; } catch(e) { return null; }
+    }
+  };
+
+  const P = {
+    primary:"#1a3a5c", secondary:"#2e6da4", accent:"#4db8a0",
+    warning:"#e8a838", danger:"#d94f4f", light:"#f4f7fb",
+    white:"#ffffff", gray:"#6b7a8d", lightGray:"#e2e8f0",
+  };
+
+  const Logo = ({size=18}) => (
+    <span style={{fontWeight:800,fontSize:size}}>
+      💙 <span style={{color:"#fff"}}>Alexan</span><span style={{color:"#5b9bd5"}}>Dr</span><span style={{color:P.accent}}>IA</span>
+    </span>
+  );
+
+  const PATIENTS_KEY = "alexandria_patients_v2";
+  const savePatients = (pts) => { try { storage.set(PATIENTS_KEY, JSON.stringify(pts)); } catch(e) {} };
+  const loadPatients = () => { try { const r = storage.get(PATIENTS_KEY); if(r) return JSON.parse(r.value); } catch(e) {} return null; };
+
+  const mkDefault = () => [
+    { id:1, name:"María García López", age:78, phone:"612345678",
+      address:"Calle Mayor 12, Madrid", diagnosis:"Hipertensión, artrosis",
+      notes:"Muy puntual con la medicación. Vive sola.", channel:"both",
+      callMorning:"08:15", callMidday:"14:30", callNight:"21:00",
+      missedCallsAlert:2, dailySummary:true, summaryTime:"21:30", summaryChannel:"whatsapp",
+      meds:[{name:"Enalapril",dose:"1 comp.",time:"08:00"},{name:"Ibuprofeno",dose:"1 comp.",time:"21:00"}],
+      contacts:[{name:"Laura García",relation:"Hija",phone:"622111222"},{name:"Dr. Pérez",relation:"Médico",phone:"916000001"},{name:"Vecina Carmen",relation:"Vecina",phone:"633444555"}],
+      status:"normal", calls:[true,true,true], lastSeen:"Hace 2h", alerts:[],
+      today:[
+        {time:"08:15",type:"Mañana",answered:true,channel:"Alexa",mood:"Bien",sleep:"7h",meds:"Tomada",notes:"Voz animada, respondió rápido."},
+        {time:"14:30",type:"Mediodía",answered:true,channel:"Alexa",mood:"Cansada",food:"Bien",exercise:"Paseo 20min",notes:"Algo más lenta. Mencionó rodillas."},
+        {time:"21:00",type:"Noche",answered:true,channel:"Llamada",mood:"Tranquila",bathroom:"3 veces",meds:"Tomada",notes:"Tranquila, lista para dormir."},
+      ],
+      data:{sleep:[7,6,8,7,6,7,8],meds:[1,1,0,1,1,1,1],food:[3,3,2,3,3,3,3],exercise:[1,0,1,1,0,1,1],bathroom:[3,3,2,3,3,4,3],mood:[4,3,4,5,4,4,5]},
+    },
+    { id:2, name:"Antonio Fernández Ruiz", age:82, phone:"633987654",
+      address:"Av. Libertad 45, Madrid", diagnosis:"Diabetes tipo 2, insomnio",
+      notes:"Tiende a olvidar la medicación nocturna.", channel:"call",
+      callMorning:"08:30", callMidday:"14:30", callNight:"21:00",
+      missedCallsAlert:2, dailySummary:true, summaryTime:"21:30", summaryChannel:"whatsapp",
+      meds:[{name:"Metformina",dose:"1 comp.",time:"08:30"},{name:"Lorazepam",dose:"0.5mg",time:"22:00"}],
+      contacts:[{name:"Paco Fernández",relation:"Hijo",phone:"644555666"},{name:"Dra. Ruiz",relation:"Médico",phone:"916000002"},{name:"",relation:"",phone:""}],
+      status:"warning", calls:[true,false,false], lastSeen:"Hace 6h",
+      alerts:["No ha contestado 2 de 3 llamadas hoy","Patrón de sueño degradado esta semana"],
+      today:[
+        {time:"08:30",type:"Mañana",answered:true,channel:"Llamada",mood:"Regular",sleep:"5h",meds:"No tomada",notes:"Voz cansada."},
+        {time:"14:30",type:"Mediodía",answered:false,channel:"Llamada",notes:"No contestó. WhatsApp enviado."},
+        {time:"21:00",type:"Noche",answered:false,channel:"Llamada",notes:"No contestó. Familiar avisado."},
+      ],
+      data:{sleep:[5,4,6,5,4,4,3],meds:[1,0,1,0,1,0,0],food:[2,2,1,2,2,1,2],exercise:[0,0,0,1,0,0,0],bathroom:[2,1,2,2,1,2,1],mood:[3,2,3,3,2,2,2]},
+    },
+    { id:3, name:"Consuelo Martínez Pérez", age:75, phone:"655321098",
+      address:"Calle del Sol 8, Madrid", diagnosis:"Alzheimer leve, hipertensión",
+      notes:"Seguimiento estrecho.", channel:"alexa",
+      callMorning:"08:15", callMidday:"14:00", callNight:"20:30",
+      missedCallsAlert:1, dailySummary:true, summaryTime:"21:00", summaryChannel:"both",
+      meds:[{name:"Donepezilo",dose:"5mg",time:"08:15"},{name:"Amlodipino",dose:"1 comp.",time:"08:15"}],
+      contacts:[{name:"Rosa Martínez",relation:"Hija",phone:"677888999"},{name:"Dr. López",relation:"Médico",phone:"916000003"},{name:"Portera Josefa",relation:"Portera",phone:"688000111"}],
+      status:"alert", calls:[false,false,false], lastSeen:"Ayer",
+      alerts:["🚨 URGENTE: Sin respuesta en todo el día","Tendencia descendente 7 días"],
+      today:[
+        {time:"08:15",type:"Mañana",answered:false,channel:"Alexa",notes:"No respondió."},
+        {time:"14:00",type:"Mediodía",answered:false,channel:"Llamada",notes:"WhatsApp enviado, sin respuesta."},
+        {time:"20:30",type:"Noche",answered:false,channel:"Llamada",notes:"ALERTA URGENTE activada."},
+      ],
+      data:{sleep:[6,7,6,5,5,4,0],meds:[1,1,1,1,0,0,0],food:[3,3,3,2,2,1,0],exercise:[1,1,0,0,0,0,0],bathroom:[3,3,3,2,2,1,0],mood:[5,4,4,3,3,2,1]},
+    },
+  ];
+
+  const days="LMXJVSD";
+  const statusCfg={normal:{color:P.accent,label:"Normal"},warning:{color:P.warning,label:"Atención"},alert:{color:P.danger,label:"URGENTE"}};
+  const Chip=({color,label})=><span style={{background:color,color:"#fff",borderRadius:20,padding:"3px 12px",fontSize:11,fontWeight:700}}>{label}</span>;
+  function CallDots({calls}){return <div style={{display:"flex",gap:5}}>{["M","MD","N"].map((t,i)=>(<div key={i} style={{textAlign:"center"}}><div style={{width:12,height:12,borderRadius:"50%",background:calls[i]?P.accent:P.danger,margin:"0 auto 2px"}}/><span style={{fontSize:9,color:P.gray}}>{t}</span></div>))}</div>;}
+  function Bar({values,color,bool=false}){const max=Math.max(...values,1);return <div style={{display:"flex",alignItems:"flex-end",gap:2,height:36}}>{values.map((v,i)=><div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center"}}><div style={{width:"100%",height:bool?(v?34:6):(v/max)*34,background:i===6?color:color+"99",borderRadius:2,minHeight:v?2:0}}/><span style={{fontSize:7,color:P.gray}}>{days[i]}</span></div>)}</div>;}
+  function Inp({label,value,onChange,type="text",placeholder="",disabled=false}){return <div style={{marginBottom:12}}><label style={{display:"block",fontSize:12,fontWeight:600,color:P.primary,marginBottom:4}}>{label}</label><input type={type} value={value} onChange={e=>onChange&&onChange(e.target.value)} placeholder={placeholder} disabled={disabled} style={{width:"100%",padding:"8px 11px",border:`1.5px solid ${P.lightGray}`,borderRadius:8,fontSize:13,color:P.primary,outline:"none",boxSizing:"border-box",background:disabled?"#f8f8f8":P.white}}/></div>;}
+  function Sel({label,value,onChange,options}){return <div style={{marginBottom:12}}><label style={{display:"block",fontSize:12,fontWeight:600,color:P.primary,marginBottom:4}}>{label}</label><select value={value} onChange={e=>onChange(e.target.value)} style={{width:"100%",padding:"8px 11px",border:`1.5px solid ${P.lightGray}`,borderRadius:8,fontSize:13,color:P.primary,background:P.white,outline:"none"}}>{options.map(o=><option key={o.v} value={o.v}>{o.l}</option>)}</select></div>;}
+  function Btn({children,onClick,color=P.primary,full=false,small=false}){return <button onClick={onClick} style={{background:color,color:"#fff",border:"none",borderRadius:9,padding:small?"6px 14px":"10px 22px",fontWeight:700,fontSize:small?11:13,cursor:"pointer",width:full?"100%":"auto"}}>{children}</button>;}
+  function SecTitle({icon,text}){return <div style={{fontWeight:800,color:P.primary,fontSize:14,margin:"16px 0 12px",display:"flex",alignItems:"center",gap:7}}>{icon} {text}</div>;}
+  function Card({children,style={}}){return <div style={{background:P.white,borderRadius:13,padding:18,boxShadow:"0 2px 12px #1a3a5c0d",marginBottom:14,...style}}>{children}</div>;}
+  function SaveBar({saving,saved,onSave}){return <div style={{marginTop:16,paddingTop:14,borderTop:`1px solid ${P.lightGray}`,display:"flex",alignItems:"center",gap:12}}><Btn onClick={onSave} color={saved?P.accent:P.primary}>{saving?"Guardando...":saved?"✓ Guardado":"💾 Guardar"}</Btn>{saved&&<span style={{fontSize:12,color:P.accent}}>Guardado correctamente.</span>}</div>;}
+
+  function ConfigModule({patient,onSave}){
+    const [tab,setTab]=useState("personal");
+    const [cfg,setCfg]=useState({...patient});
+    const [saving,setSaving]=useState(false);
+    const [saved,setSaved]=useState(false);
+    const upd=(k,v)=>{setCfg(c=>({...c,[k]:v}));setSaved(false);};
+    const updMed=(i,k,v)=>{const m=[...cfg.meds];m[i]={...m[i],[k]:v};setCfg(c=>({...c,meds:m}));setSaved(false);};
+    const updContact=(i,k,v)=>{const cs=[...cfg.contacts];cs[i]={...cs[i],[k]:v};setCfg(c=>({...c,contacts:cs}));setSaved(false);};
+    const save=()=>{setSaving(true);onSave(cfg);setTimeout(()=>{setSaving(false);setSaved(true);},400);};
+    const tabs=[{k:"personal",l:"👤 Datos"},{k:"meds",l:"💊 Medicación"},{k:"schedule",l:"🕐 Horarios"},{k:"contacts",l:"📞 Contactos"},{k:"alerts",l:"🔔 Alertas"}];
+    return <div>
+      <div style={{display:"flex",gap:0,borderBottom:`2px solid ${P.lightGray}`,marginBottom:16,overflowX:"auto"}}>
+        {tabs.map(t=><button key={t.k} onClick={()=>setTab(t.k)} style={{background:"none",border:"none",borderBottom:tab===t.k?`3px solid ${P.secondary}`:"3px solid transparent",color:tab===t.k?P.secondary:P.gray,padding:"9px 13px",fontSize:12,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",marginBottom:-2}}>{t.l}</button>)}
+      </div>
+      {tab==="personal"&&<div>
+        <SecTitle icon="👤" text="Datos personales"/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 14px"}}><Inp label="Nombre completo" value={cfg.name} onChange={v=>upd("name",v)}/><Inp label="Edad" value={cfg.age} onChange={v=>upd("age",v)} type="number"/></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 14px"}}><Inp label="Teléfono" value={cfg.phone} onChange={v=>upd("phone",v)}/><Inp label="Domicilio" value={cfg.address} onChange={v=>upd("address",v)}/></div>
+        <Inp label="Diagnóstico" value={cfg.diagnosis} onChange={v=>upd("diagnosis",v)}/>
+        <div style={{marginBottom:12}}><label style={{display:"block",fontSize:12,fontWeight:600,color:P.primary,marginBottom:4}}>Notas</label><textarea value={cfg.notes} onChange={e=>upd("notes",e.target.value)} rows={3} style={{width:"100%",padding:"8px 11px",border:`1.5px solid ${P.lightGray}`,borderRadius:8,fontSize:13,outline:"none",resize:"vertical",boxSizing:"border-box"}}/></div>
+        <SaveBar saving={saving} saved={saved} onSave={save}/>
+      </div>}
+      {tab==="meds"&&<div>
+        <SecTitle icon="💊" text="Medicación"/>
+        {cfg.meds.map((m,i)=><div key={i} style={{background:P.light,borderRadius:9,padding:"11px 13px",marginBottom:9,display:"grid",gridTemplateColumns:"2fr 1fr 1fr auto",gap:"0 10px",alignItems:"end"}}>
+          <Inp label="Medicamento" value={m.name} onChange={v=>updMed(i,"name",v)}/><Inp label="Dosis" value={m.dose} onChange={v=>updMed(i,"dose",v)}/><Inp label="Hora" value={m.time} onChange={v=>updMed(i,"time",v)} type="time"/>
+          <button onClick={()=>setCfg(c=>({...c,meds:c.meds.filter((_,idx)=>idx!==i)}))} style={{background:"none",border:"none",color:P.danger,cursor:"pointer",fontSize:18,paddingBottom:12}}>✕</button>
+        </div>)}
+        <button onClick={()=>setCfg(c=>({...c,meds:[...c.meds,{name:"",dose:"",time:"12:00"}]}))} style={{background:"none",border:`1.5px dashed ${P.secondary}`,color:P.secondary,borderRadius:8,padding:"7px 16px",fontSize:12,fontWeight:600,cursor:"pointer",marginBottom:14}}>+ Añadir</button>
+        <SaveBar saving={saving} saved={saved} onSave={save}/>
+      </div>}
+      {tab==="schedule"&&<div>
+        <SecTitle icon="🕐" text="Horarios"/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:"0 14px"}}><Inp label="🌅 Mañana" value={cfg.callMorning} onChange={v=>upd("callMorning",v)} type="time"/><Inp label="☀️ Mediodía" value={cfg.callMidday} onChange={v=>upd("callMidday",v)} type="time"/><Inp label="🌙 Noche" value={cfg.callNight} onChange={v=>upd("callNight",v)} type="time"/></div>
+        <SecTitle icon="📡" text="Canal"/>
+        <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+          {[{v:"alexa",l:"🔵 Alexa"},{v:"call",l:"📞 Llamada"},{v:"both",l:"🔵📞 Ambos"}].map(o=><button key={o.v} onClick={()=>upd("channel",o.v)} style={{background:cfg.channel===o.v?P.primary:P.white,color:cfg.channel===o.v?"#fff":P.primary,border:`1.5px solid ${cfg.channel===o.v?P.primary:P.lightGray}`,borderRadius:9,padding:"8px 16px",fontSize:12,fontWeight:600,cursor:"pointer"}}>{o.l}</button>)}
+        </div>
+        <SaveBar saving={saving} saved={saved} onSave={save}/>
+      </div>}
+      {tab==="contacts"&&<div>
+        <SecTitle icon="📞" text="Contactos de seguridad"/>
+        <div style={{background:"#f0f6ff",borderRadius:9,padding:"9px 13px",fontSize:12,color:P.primary,marginBottom:14}}>ℹ️ AlexandrIA contactará en orden de prioridad ante cualquier alerta.</div>
+        {cfg.contacts.map((c,i)=><div key={i} style={{background:P.light,borderRadius:9,padding:"11px 13px",marginBottom:9}}>
+          <div style={{fontSize:11,fontWeight:700,color:P.secondary,marginBottom:9}}>{["🥇 Principal","🥈 Secundario","🥉 Terciario"][i]}</div>
+          <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr",gap:"0 12px"}}><Inp label="Nombre" value={c.name} onChange={v=>updContact(i,"name",v)}/><Inp label="Relación" value={c.relation} onChange={v=>updContact(i,"relation",v)}/><Inp label="Teléfono" value={c.phone} onChange={v=>updContact(i,"phone",v)}/></div>
+        </div>)}
+        <SaveBar saving={saving} saved={saved} onSave={save}/>
+      </div>}
+      {tab==="alerts"&&<div>
+        <SecTitle icon="🔔" text="Alertas y notificaciones"/>
+        <div style={{marginBottom:16}}>
+          <label style={{fontSize:12,fontWeight:600,color:P.primary,display:"block",marginBottom:8}}>Llamadas sin respuesta que activan la alerta</label>
+          <div style={{display:"flex",gap:8}}>{[1,2,3].map(n=><button key={n} onClick={()=>upd("missedCallsAlert",n)} style={{background:cfg.missedCallsAlert===n?P.danger:P.white,color:cfg.missedCallsAlert===n?"#fff":P.primary,border:`1.5px solid ${cfg.missedCallsAlert===n?P.danger:P.lightGray}`,borderRadius:9,padding:"8px 20px",fontSize:13,fontWeight:700,cursor:"pointer"}}>{n} {n===1?"llamada":"llamadas"}</button>)}</div>
+        </div>
+        <div style={{marginBottom:16}}>
+          <label style={{fontSize:12,fontWeight:600,color:P.primary,display:"block",marginBottom:8}}>Resumen diario para familia</label>
+          <div style={{display:"flex",gap:8,marginBottom:10}}>{[{v:true,l:"✅ Activado"},{v:false,l:"❌ Desactivado"}].map(o=><button key={String(o.v)} onClick={()=>upd("dailySummary",o.v)} style={{background:cfg.dailySummary===o.v?P.primary:P.white,color:cfg.dailySummary===o.v?"#fff":P.primary,border:`1.5px solid ${cfg.dailySummary===o.v?P.primary:P.lightGray}`,borderRadius:9,padding:"8px 18px",fontSize:12,fontWeight:600,cursor:"pointer"}}>{o.l}</button>)}</div>
+          {cfg.dailySummary&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 14px"}}><Inp label="🕐 Hora" value={cfg.summaryTime} onChange={v=>upd("summaryTime",v)} type="time"/><Sel label="📲 Canal" value={cfg.summaryChannel} onChange={v=>upd("summaryChannel",v)} options={[{v:"whatsapp",l:"💬 WhatsApp"},{v:"email",l:"📧 Email"},{v:"both",l:"💬+📧 Ambos"}]}/></div>}
+        </div>
+        <SaveBar saving={saving} saved={saved} onSave={save}/>
+      </div>}
+    </div>;
+  }
+
+  function NewPatientForm({onSave,onCancel}){
+    const [data,setData]=useState({name:"",age:"",phone:"",address:"",diagnosis:"",notes:"",channel:"both",callMorning:"08:15",callMidday:"14:30",callNight:"21:00",missedCallsAlert:2,dailySummary:true,summaryTime:"21:30",summaryChannel:"whatsapp",meds:[{name:"",dose:"",time:"08:00"}],contacts:[{name:"",relation:"Familiar",phone:""},{name:"",relation:"Médico",phone:""},{name:"",relation:"Vecino/Amigo",phone:""}]});
+    const upd=(k,v)=>setData(d=>({...d,[k]:v}));
+    const handleSave=()=>{if(!data.name.trim()){alert("El nombre es obligatorio.");return;}onSave({...data,id:Date.now(),status:"normal",calls:[false,false,false],lastSeen:"Nuevo",alerts:[],today:[],data:{sleep:[0,0,0,0,0,0,0],meds:[0,0,0,0,0,0,0],food:[0,0,0,0,0,0,0],exercise:[0,0,0,0,0,0,0],bathroom:[0,0,0,0,0,0,0],mood:[0,0,0,0,0,0,0]}});};
+    return <div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}><div style={{fontSize:20,fontWeight:800,color:P.primary}}>➕ Nuevo paciente</div><button onClick={onCancel} style={{background:"none",border:"none",color:P.gray,cursor:"pointer",fontSize:22}}>✕</button></div>
+      <Card><SecTitle icon="👤" text="Datos personales"/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 14px"}}><Inp label="Nombre completo *" value={data.name} onChange={v=>upd("name",v)} placeholder="Nombre y apellidos"/><Inp label="Edad" value={data.age} onChange={v=>upd("age",v)} type="number"/></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0 14px"}}><Inp label="Teléfono" value={data.phone} onChange={v=>upd("phone",v)}/><Inp label="Domicilio" value={data.address} onChange={v=>upd("address",v)}/></div>
+        <Inp label="Diagnóstico" value={data.diagnosis} onChange={v=>upd("diagnosis",v)}/>
+      </Card>
+      <Card><SecTitle icon="💊" text="Medicación"/>
+        {data.meds.map((m,i)=><div key={i} style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr auto",gap:"0 10px",alignItems:"end",marginBottom:8}}>
+          <Inp label="Medicamento" value={m.name} onChange={v=>{const ms=[...data.meds];ms[i]={...ms[i],name:v};upd("meds",ms);}}/><Inp label="Dosis" value={m.dose} onChange={v=>{const ms=[...data.meds];ms[i]={...ms[i],dose:v};upd("meds",ms);}}/><Inp label="Hora" value={m.time} onChange={v=>{const ms=[...data.meds];ms[i]={...ms[i],time:v};upd("meds",ms);}} type="time"/>
+          <button onClick={()=>upd("meds",data.meds.filter((_,idx)=>idx!==i))} style={{background:"none",border:"none",color:P.danger,cursor:"pointer",fontSize:18,paddingBottom:12}}>✕</button>
+        </div>)}
+        <button onClick={()=>upd("meds",[...data.meds,{name:"",dose:"",time:"12:00"}])} style={{background:"none",border:`1.5px dashed ${P.secondary}`,color:P.secondary,borderRadius:8,padding:"6px 14px",fontSize:12,fontWeight:600,cursor:"pointer"}}>+ Añadir</button>
+      </Card>
+      <Card><SecTitle icon="📞" text="Contactos de seguridad"/>
+        {data.contacts.map((c,i)=><div key={i} style={{background:P.light,borderRadius:9,padding:"10px 12px",marginBottom:8}}>
+          <div style={{fontSize:11,fontWeight:700,color:P.secondary,marginBottom:8}}>{["🥇 Principal","🥈 Secundario","🥉 Terciario"][i]}</div>
+          <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr",gap:"0 10px"}}><Inp label="Nombre" value={c.name} onChange={v=>{const cs=[...data.contacts];cs[i]={...cs[i],name:v};upd("contacts",cs);}}/><Inp label="Relación" value={c.relation} onChange={v=>{const cs=[...data.contacts];cs[i]={...cs[i],relation:v};upd("contacts",cs);}}/><Inp label="Teléfono" value={c.phone} onChange={v=>{const cs=[...data.contacts];cs[i]={...cs[i],phone:v};upd("contacts",cs);}}/></div>
+        </div>)}
+      </Card>
+      <Card><SecTitle icon="🕐" text="Horarios y canal"/>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:"0 14px"}}><Inp label="🌅 Mañana" value={data.callMorning} onChange={v=>upd("callMorning",v)} type="time"/><Inp label="☀️ Mediodía" value={data.callMidday} onChange={v=>upd("callMidday",v)} type="time"/><Inp label="🌙 Noche" value={data.callNight} onChange={v=>upd("callNight",v)} type="time"/></div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{[{v:"alexa",l:"🔵 Alexa"},{v:"call",l:"📞 Llamada"},{v:"both",l:"🔵📞 Ambos"}].map(o=><button key={o.v} onClick={()=>upd("channel",o.v)} style={{background:data.channel===o.v?P.primary:P.white,color:data.channel===o.v?"#fff":P.primary,border:`1.5px solid ${data.channel===o.v?P.primary:P.lightGray}`,borderRadius:9,padding:"7px 14px",fontSize:12,fontWeight:600,cursor:"pointer"}}>{o.l}</button>)}</div>
+      </Card>
+      <div style={{display:"flex",gap:10,marginBottom:30}}><Btn onClick={handleSave} color={P.accent} full>✓ Crear paciente</Btn><Btn onClick={onCancel} color={P.gray}>Cancelar</Btn></div>
+    </div>;
+  }
+
+  function PatientDetail({patient,onBack,onUpdate,onDelete}){
+    const [tab,setTab]=useState("today");
+    const sc=statusCfg[patient.status]||statusCfg.normal;
+    return <div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+        <button onClick={onBack} style={{background:"none",border:"none",color:P.secondary,cursor:"pointer",fontWeight:600,fontSize:14}}>← Volver</button>
+        <button onClick={()=>{if(window.confirm(`¿Eliminar a ${patient.name}?`))onDelete(patient.id);}} style={{background:"none",border:`1px solid ${P.danger}`,color:P.danger,borderRadius:8,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>🗑 Eliminar</button>
+      </div>
+      <Card>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:10}}>
+          <div><div style={{fontSize:19,fontWeight:800,color:P.primary}}>{patient.name}</div><div style={{fontSize:13,color:P.gray,marginTop:2}}>{patient.age} años · 📞 {patient.phone||"—"} · {patient.lastSeen}</div>{patient.diagnosis&&<div style={{fontSize:12,color:P.gray,marginTop:3}}>🏥 {patient.diagnosis}</div>}</div>
+          <div style={{display:"flex",gap:10,alignItems:"center"}}><CallDots calls={patient.calls}/><Chip color={sc.color} label={sc.label}/></div>
+        </div>
+        {patient.alerts.length>0&&<div style={{marginTop:12}}>{patient.alerts.map((a,i)=><div key={i} style={{background:patient.status==="alert"?"#fff0f0":"#fffbf0",border:`1px solid ${patient.status==="alert"?P.danger:P.warning}`,borderRadius:7,padding:"6px 11px",fontSize:12,color:patient.status==="alert"?P.danger:"#a06000",marginBottom:5,fontWeight:600}}>{a}</div>)}</div>}
+      </Card>
+      <div style={{display:"flex",gap:0,borderBottom:`2px solid ${P.lightGray}`,marginBottom:16,overflowX:"auto"}}>
+        {[{k:"today",l:"📋 Hoy"},{k:"trends",l:"📊 Tendencias"},{k:"config",l:"⚙️ Configuración"}].map(t=><button key={t.k} onClick={()=>setTab(t.k)} style={{background:"none",border:"none",borderBottom:tab===t.k?`3px solid ${P.secondary}`:"3px solid transparent",color:tab===t.k?P.secondary:P.gray,padding:"10px 16px",fontSize:13,fontWeight:600,cursor:"pointer",marginBottom:-2}}>{t.l}</button>)}
+      </div>
+      {tab==="today"&&<div>{patient.today.length===0&&<div style={{textAlign:"center",padding:40,color:P.gray}}>Sin interacciones hoy.</div>}{patient.today.map((inter,i)=>{const ok=inter.answered;return <div key={i} style={{background:ok?"#f0faf7":"#fff5f5",border:`1.5px solid ${ok?P.accent:P.danger}`,borderRadius:10,padding:"12px 14px",marginBottom:10}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:5}}><span style={{fontWeight:700,color:P.primary,fontSize:13}}>{inter.type} · {inter.time}</span><span style={{fontSize:11,fontWeight:700,color:ok?P.accent:P.danger}}>{ok?"✓ Contestó":"✗ No contestó"}</span></div>{inter.mood&&<div style={{fontSize:12,color:P.gray}}>😊 {inter.mood}{inter.sleep?` | 😴 ${inter.sleep}`:""}</div>}{inter.food&&<div style={{fontSize:12,color:P.gray}}>🍽️ {inter.food}{inter.exercise?` | 🏃 ${inter.exercise}`:""}</div>}{inter.bathroom&&<div style={{fontSize:12,color:P.gray}}>🚽 {inter.bathroom}{inter.meds?` | 💊 ${inter.meds}`:""}</div>}<div style={{fontSize:11,color:P.gray,marginTop:5,fontStyle:"italic"}}>🤖 {inter.notes}</div></div>;})}</div>}
+      {tab==="trends"&&<Card><div style={{fontWeight:700,color:P.primary,marginBottom:12,fontSize:14}}>📊 Últimos 7 días</div><div style={{display:"flex",gap:10,flexWrap:"wrap"}}>{[["Sueño",patient.data.sleep,P.secondary,false],["Medicación",patient.data.meds,P.accent,true],["Comidas",patient.data.food,"#e8a838",false],["Ejercicio",patient.data.exercise,"#7c6db8",true],["Baño",patient.data.bathroom,P.accent,false],["Ánimo",patient.data.mood,"#e87878",false]].map(([l,v,c,b])=><div key={l} style={{flex:1,minWidth:80}}><div style={{fontSize:10,color:P.gray,marginBottom:3}}>{l}</div><Bar values={v} color={c} bool={b}/></div>)}</div></Card>}
+      {tab==="config"&&<ConfigModule patient={patient} onSave={(updated)=>onUpdate({...patient,...updated})}/>}
+    </div>;
+  }
+
+  function DoctorView({patients,onUpdate,onDelete}){
+    const [selected,setSelected]=useState(null);
+    const [adding,setAdding]=useState(false);
+    if(adding) return <NewPatientForm onSave={(p)=>{onUpdate(p,true);setAdding(false);}} onCancel={()=>setAdding(false)}/>;
+    if(selected){const fresh=patients.find(p=>p.id===selected.id)||selected;return <PatientDetail patient={fresh} onBack={()=>setSelected(null)} onUpdate={(p)=>{onUpdate(p);setSelected(p);}} onDelete={(id)=>{onDelete(id);setSelected(null);}}/>;}
+    const counts={normal:patients.filter(p=>p.status==="normal").length,warning:patients.filter(p=>p.status==="warning").length,alert:patients.filter(p=>p.status==="alert").length};
+    return <div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:18,flexWrap:"wrap",gap:10}}>
+        <div><div style={{fontSize:22,fontWeight:800,color:P.primary}}>Panel del Médico</div><div style={{fontSize:13,color:P.gray}}>{patients.length} pacientes activos</div></div>
+        <Btn onClick={()=>setAdding(true)} color={P.accent}>➕ Nuevo paciente</Btn>
+      </div>
+      <div style={{display:"flex",gap:10,marginBottom:20,flexWrap:"wrap"}}>
+        {[{l:"En normalidad",c:counts.normal,col:P.accent},{l:"Requieren atención",c:counts.warning,col:P.warning},{l:"Alertas urgentes",c:counts.alert,col:P.danger}].map((s,i)=><div key={i} style={{background:P.white,borderLeft:`4px solid ${s.col}`,borderRadius:10,padding:"11px 16px",flex:1,minWidth:110,boxShadow:"0 2px 8px #1a3a5c0a"}}><div style={{fontSize:26,fontWeight:800,color:s.col}}>{s.c}</div><div style={{fontSize:11,color:P.gray}}>{s.l}</div></div>)}
+      </div>
+      {patients.length===0&&<div style={{textAlign:"center",padding:50,color:P.gray}}><div style={{fontSize:40,marginBottom:12}}>👴👵</div><div style={{fontWeight:600}}>No hay pacientes aún.</div></div>}
+      <div style={{display:"flex",flexDirection:"column",gap:10}}>
+        {patients.map(p=>{const sc=statusCfg[p.status]||statusCfg.normal;return <div key={p.id} onClick={()=>setSelected(p)} style={{background:P.white,borderRadius:12,padding:"14px 18px",boxShadow:"0 2px 10px #1a3a5c0a",cursor:"pointer",border:p.status==="alert"?`2px solid ${P.danger}`:p.status==="warning"?`2px solid ${P.warning}`:"2px solid transparent"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
+            <div><div style={{fontWeight:700,color:P.primary,fontSize:15}}>{p.name}</div><div style={{fontSize:12,color:P.gray}}>{p.age} años · {p.lastSeen}</div>{p.alerts.length>0&&<div style={{fontSize:12,color:p.status==="alert"?P.danger:P.warning,marginTop:3,fontWeight:600}}>{p.alerts[0]}</div>}</div>
+            <div style={{display:"flex",gap:12,alignItems:"center"}}><CallDots calls={p.calls}/><Chip color={sc.color} label={sc.label}/><span style={{fontSize:18,color:P.lightGray}}>›</span></div>
+          </div>
+        </div>;})}
+      </div>
+    </div>;
+  }
+
+  function AlertsView({patients,onResolve}){
+    const all=patients.flatMap(p=>p.alerts.map(a=>({patient:p.name,status:p.status,msg:a,pid:p.id})));
+    const cfg={alert:{color:P.danger,bg:"#fff0f0",icon:"🚨"},warning:{color:P.warning,bg:"#fffbf0",icon:"⚠️"},normal:{color:P.secondary,bg:"#f0f6ff",icon:"ℹ️"}};
+    return <div>
+      <div style={{marginBottom:18}}><div style={{fontSize:22,fontWeight:800,color:P.primary}}>Sistema de Alertas</div><div style={{fontSize:13,color:P.gray}}>{all.length} alertas activas</div></div>
+      {all.length===0&&<div style={{textAlign:"center",padding:50,color:P.gray}}><div style={{fontSize:40,marginBottom:12}}>✅</div><div style={{fontWeight:600}}>Sin alertas. Todo en orden.</div></div>}
+      <div style={{display:"flex",flexDirection:"column",gap:10}}>
+        {all.map((a,i)=>{const c=cfg[a.status];return <div key={i} style={{background:c.bg,border:`1.5px solid ${c.color}`,borderRadius:12,padding:"13px 16px"}}>
+          <div style={{fontWeight:700,color:c.color,fontSize:13}}>{c.icon} {a.status==="alert"?"URGENTE":a.status==="warning"?"ATENCIÓN":"INFO"}</div>
+          <div style={{fontWeight:600,color:P.primary,fontSize:14,marginTop:3}}>{a.patient}</div>
+          <div style={{fontSize:13,color:P.gray,marginTop:3}}>{a.msg}</div>
+          <div style={{marginTop:10,display:"flex",gap:8,flexWrap:"wrap"}}>
+            {a.status==="alert"&&<><Btn small color={P.danger}>📞 Llamar familiar</Btn><Btn small color="#25a244">💬 WhatsApp</Btn></>}
+            <Btn small color={P.gray} onClick={()=>onResolve(a.pid,a.msg)}>✓ Resolver</Btn>
+          </div>
+        </div>;})}
+      </div>
+    </div>;
+  }
+
+  function FamilyView({patients}){
+    const [showConfig,setShowConfig]=useState(false);
+    const [selId,setSelId]=useState(patients[0]?.id||null);
+    const p=patients.find(pp=>pp.id===selId)||patients[0];
+    if(!p) return <div style={{textAlign:"center",padding:50,color:P.gray}}>No hay pacientes.</div>;
+    if(showConfig) return <div><button onClick={()=>setShowConfig(false)} style={{background:"none",border:"none",color:P.secondary,cursor:"pointer",fontWeight:600,fontSize:14,marginBottom:16}}>← Volver</button><div style={{fontSize:20,fontWeight:800,color:P.primary,marginBottom:16}}>⚙️ Mis preferencias</div><Card><SecTitle icon="🔔" text="Notificaciones"/><div style={{fontSize:13,color:P.gray}}>Resumen diario: <b>{p.dailySummary?"Activado":"Desactivado"}</b> · Hora: <b>{p.summaryTime}</b></div><div style={{marginTop:10,fontSize:12,color:P.gray}}>Para modificar la configuración completa, contacta con el médico.</div></Card><Card><SecTitle icon="📞" text="Contactos de emergencia"/>{p.contacts.filter(c=>c.name).map((c,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:`1px solid ${P.lightGray}`}}><div><div style={{fontWeight:600,color:P.primary,fontSize:13}}>{c.name}</div><div style={{fontSize:12,color:P.gray}}>{c.relation}</div></div><div style={{fontSize:13,color:P.secondary}}>{c.phone}</div></div>)}</Card></div>;
+    const sc=statusCfg[p.status]||statusCfg.normal;
+    const gradients={normal:`linear-gradient(135deg,${P.accent},#2e9e86)`,warning:`linear-gradient(135deg,${P.warning},#c07820)`,alert:`linear-gradient(135deg,${P.danger},#a02020)`};
+    return <div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16,flexWrap:"wrap",gap:10}}>
+        <div><div style={{fontSize:20,fontWeight:800,color:P.primary}}>Hola, familia 👋</div><div style={{fontSize:13,color:P.gray}}>Seguimiento AlexandrIA</div></div>
+        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+          {patients.length>1&&<select value={selId} onChange={e=>setSelId(Number(e.target.value))} style={{padding:"6px 10px",border:`1.5px solid ${P.lightGray}`,borderRadius:8,fontSize:12,color:P.primary,background:P.white}}>{patients.map(pp=><option key={pp.id} value={pp.id}>{pp.name.split(" ")[0]}</option>)}</select>}
+          <button onClick={()=>setShowConfig(true)} style={{background:P.white,border:`1.5px solid ${P.lightGray}`,borderRadius:9,padding:"6px 12px",fontSize:12,fontWeight:600,color:P.primary,cursor:"pointer"}}>⚙️</button>
+        </div>
+      </div>
+      <div style={{background:gradients[p.status],borderRadius:16,padding:22,color:"#fff",marginBottom:16,boxShadow:"0 4px 20px #00000022"}}>
+        <div style={{fontSize:36,marginBottom:8}}>{p.status==="normal"?"😊":p.status==="warning"?"😟":"🚨"}</div>
+        <div style={{fontSize:20,fontWeight:800}}>{p.name.split(" ")[0]} {p.status==="normal"?"está bien hoy":p.status==="warning"?"necesita atención":"requiere atención urgente"}</div>
+        <div style={{fontSize:13,opacity:0.9,marginTop:5}}>{p.alerts[0]||"Todo en orden. Sin novedades."}</div>
+      </div>
+      <div style={{display:"flex",gap:10,marginBottom:14,flexWrap:"wrap"}}>
+        {[{icon:"📞",label:"Llamadas",value:`${p.calls.filter(Boolean).length} de 3`},{icon:"😴",label:"Sueño",value:p.data.sleep[6]?`${p.data.sleep[6]}h`:"—"},{icon:"💊",label:"Medicación",value:p.data.meds[6]?"Tomada":"Sin datos"},{icon:"🍽️",label:"Comidas",value:p.data.food[6]?`${p.data.food[6]}/3`:"—"},{icon:"🏃",label:"Ejercicio",value:p.data.exercise[6]?"Sí":"No"},{icon:"🚽",label:"Baño",value:p.data.bathroom[6]?`${p.data.bathroom[6]}x`:"—"}].map((item,i)=><div key={i} style={{background:P.white,borderRadius:11,padding:"12px 14px",flex:1,minWidth:100,textAlign:"center",boxShadow:"0 2px 8px #1a3a5c0a",borderBottom:`3px solid ${P.accent}`}}><div style={{fontSize:22}}>{item.icon}</div><div style={{fontSize:10,color:P.gray,marginTop:3}}>{item.label}</div><div style={{fontSize:13,fontWeight:700,color:P.primary}}>{item.value}</div></div>)}
+      </div>
+      <Card><div style={{fontWeight:700,color:P.primary,marginBottom:10,fontSize:14}}>📋 Interacciones de hoy</div>{p.today.length===0&&<div style={{fontSize:13,color:P.gray}}>Sin datos hoy.</div>}{p.today.map((inter,i)=><div key={i} style={{display:"flex",gap:10,padding:"8px 0",borderBottom:i<p.today.length-1?`1px solid ${P.lightGray}`:"none"}}><div style={{width:8,height:8,borderRadius:"50%",background:inter.answered?P.accent:P.danger,marginTop:5,flexShrink:0}}/><div><span style={{fontWeight:600,fontSize:13,color:P.primary}}>{inter.time} — {inter.type}: </span><span style={{fontSize:13,color:P.gray}}>{inter.notes}</span></div></div>)}</Card>
+    </div>;
+  }
+
+  const callFlows={morning:{label:"🌅 Mañana",steps:[{s:"ai",t:"¡Buenos días! Soy AlexandrIA. ¿Cómo has descansado?"},{s:"user",t:"He dormido bien, unas 7 horas."},{s:"ai",t:"¡Qué bien! ¿Has tomado la medicación?"},{s:"user",t:"Sí, ya la tomé."},{s:"ai",t:"¿Cómo estás de ánimo?"},{s:"user",t:"Bien, quiero salir a pasear."},{s:"ai",t:"¡Que disfrutes! Hasta esta tarde 💙"}]},midday:{label:"☀️ Mediodía",steps:[{s:"ai",t:"¡Buenas tardes! ¿Has comido bien?"},{s:"user",t:"Sí, he comido de todo."},{s:"ai",t:"¿Has hecho ejercicio?"},{s:"user",t:"Un paseo de 20 minutos."},{s:"ai",t:"¿Cómo llevas las rodillas?"},{s:"user",t:"Siguen cargadas."},{s:"ai",t:"Lo anoto para tu médico 💙"}]},night:{label:"🌙 Noche",steps:[{s:"ai",t:"¡Buenas noches! ¿Cómo ha ido el día?"},{s:"user",t:"Muy bien, vino mi hija."},{s:"ai",t:"¡Qué alegría! ¿Fuiste al baño con normalidad?"},{s:"user",t:"Sí, tres veces."},{s:"ai",t:"Recuerda la medicación de noche."},{s:"user",t:"Ahora mismo la tomo."},{s:"ai",t:"Buenas noches. Que descanses 💙"}]},unanswered:{label:"📵 Sin respuesta",steps:[{s:"sys",t:"📞 AlexandrIA llama... tono... tono..."},{s:"sys",t:"📵 Sin respuesta. Reintentando..."},{s:"sys",t:"📵 Segundo intento sin respuesta."},{s:"whatsapp",t:"Hola, soy AlexandrIA. He intentado llamarte. ¿Estás bien? Sí o No 💙"},{s:"sys",t:"👨‍👩‍👧 Familiar notificado por WhatsApp."}]}};
+  function PhoneSimulator(){
+    const [moment,setMoment]=useState("morning");const [phase,setPhase]=useState("idle");const [step,setStep]=useState(-1);const [elapsed,setElapsed]=useState(0);const ref=useRef(null);
+    const flow=callFlows[moment];const visible=flow.steps.slice(0,step+1);
+    useEffect(()=>{if(phase==="active"){ref.current=setInterval(()=>setElapsed(e=>e+1),1000);}else{clearInterval(ref.current);if(phase==="idle")setElapsed(0);}return()=>clearInterval(ref.current);},[phase]);
+    const fmt=s=>`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+    const start=()=>{setPhase("ringing");setStep(-1);setTimeout(()=>{setPhase("active");setStep(0);},2000);};
+    const reset=()=>{setPhase("idle");setStep(-1);setElapsed(0);};
+    return <div style={{maxWidth:400,margin:"0 auto"}}>
+      <div style={{marginBottom:14}}><div style={{fontSize:20,fontWeight:800,color:P.primary}}>📞 Simulación de Llamada</div></div>
+      <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>{Object.entries(callFlows).map(([k,f])=><button key={k} onClick={()=>{setMoment(k);reset();}} style={{background:moment===k?P.primary:P.white,color:moment===k?"#fff":P.primary,border:`1.5px solid ${moment===k?P.primary:P.lightGray}`,borderRadius:20,padding:"5px 12px",fontSize:11,fontWeight:600,cursor:"pointer"}}>{f.label}</button>)}</div>
+      <div style={{background:"#1a1a2e",borderRadius:32,padding:"14px 14px 20px",boxShadow:"0 20px 60px #00000066",maxWidth:280,margin:"0 auto"}}>
+        <div style={{display:"flex",justifyContent:"center",marginBottom:8}}><div style={{width:46,height:5,background:"#333",borderRadius:3}}/></div>
+        <div style={{background:phase==="idle"?"#0d1117":phase==="ringing"?"#0d1a0d":phase==="active"?"#0d1520":"#1a0d0d",borderRadius:20,padding:16,minHeight:360,display:"flex",flexDirection:"column"}}>
+          <div style={{textAlign:"center",marginBottom:12}}><div style={{width:56,height:56,borderRadius:"50%",margin:"0 auto 8px",background:"#1a3a5c",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,border:`3px solid ${phase==="active"?"#2e6da4":"#333"}`}}>{phase==="idle"?"📱":"👵"}</div><div style={{color:"#fff",fontWeight:700,fontSize:14}}>{phase==="idle"?flow.time:phase==="ringing"?"Llamando...":phase==="active"?"Paciente":"Fin"}</div><div style={{color:"#aaa",fontSize:11,marginTop:2}}>{phase==="active"?fmt(elapsed):phase==="ringing"?"Conectando...":""}</div></div>
+          <div style={{flex:1,display:"flex",flexDirection:"column",gap:7,overflowY:"auto"}}>
+            {phase==="idle"&&<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:"#555",fontSize:12,textAlign:"center"}}><div><div style={{fontSize:28,marginBottom:8}}>📞</div>Pulsa ▶ para iniciar</div></div>}
+            {phase==="ringing"&&<div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",color:P.accent,fontSize:12,textAlign:"center"}}>📳 Llamando...</div>}
+            {(phase==="active"||phase==="ended")&&visible.map((s,i)=>{if(s.s==="sys")return <div key={i} style={{textAlign:"center"}}><span style={{fontSize:10,color:"#888",background:"#ffffff11",borderRadius:7,padding:"2px 7px"}}>{s.t}</span></div>;const isAi=s.s==="ai",isWa=s.s==="whatsapp";return <div key={i} style={{display:"flex",justifyContent:isAi||isWa?"flex-start":"flex-end",gap:4,alignItems:"flex-end"}}>{(isAi||isWa)&&<div style={{width:20,height:20,borderRadius:"50%",background:isWa?"#25d366":"#1a3a5c",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,flexShrink:0}}>{isWa?"💬":"🤖"}</div>}<div style={{maxWidth:"72%",padding:"6px 9px",borderRadius:11,background:isAi?"#1a3a5c":isWa?"#dcf8c6":"#2a3a2a",color:isWa?"#1a3a2c":"#fff",fontSize:11,lineHeight:1.5}}>{s.t}</div>{!isAi&&!isWa&&<div style={{width:20,height:20,borderRadius:"50%",background:P.accent,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,flexShrink:0}}>👵</div>}</div>;})}
+          </div>
+          <div style={{marginTop:12}}>
+            {phase==="idle"&&<button onClick={start} style={{width:"100%",background:"#25a244",border:"none",borderRadius:11,padding:"11px",fontSize:20,cursor:"pointer"}}>📞</button>}
+            {phase==="active"&&<div style={{display:"flex",gap:7}}><button onClick={()=>{if(step<flow.steps.length-1)setStep(s=>s+1);else setPhase("ended");}} style={{flex:1,background:P.secondary,color:"#fff",border:"none",borderRadius:9,padding:"8px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{step<flow.steps.length-1?"Siguiente ▶":"Finalizar ✓"}</button><button onClick={reset} style={{background:P.danger,color:"#fff",border:"none",borderRadius:9,padding:"8px 11px",fontSize:15,cursor:"pointer"}}>📵</button></div>}
+            {phase==="ended"&&<button onClick={reset} style={{width:"100%",background:"#333",color:"#fff",border:"none",borderRadius:9,padding:"9px",fontSize:12,fontWeight:700,cursor:"pointer"}}>🔄 Nueva llamada</button>}
+          </div>
+        </div>
+        <div style={{display:"flex",justifyContent:"center",marginTop:12}}><div style={{width:32,height:32,borderRadius:"50%",background:"#2a2a3e",border:"2px solid #444"}}/></div>
+      </div>
+    </div>;
+  }
+
+  const waScenarios={noAnswer:{label:"📵 Sin respuesta",contact:"Antonio Fernández",avatar:"👴",msgs:[{f:"ai",t:"Hola Antonio 👋 Soy AlexandrIA. He intentado llamarte y no me has cogido. ¿Estás bien? Contéstame *Sí* o *No* 💙",time:"14:35"},{f:"user",t:"Sí, estaba echando la siesta 😅",time:"14:42"},{f:"ai",t:"¡Qué susto! Me alegra que estés bien 😊 Te llamo esta noche 💙",time:"14:42"},{f:"sys",t:"✅ Familiar notificado: Antonio estaba durmiendo.",time:"14:43"}]},familyAlert:{label:"👨‍👩‍👧 Alerta familia",contact:"Familia de Consuelo",avatar:"👨‍👩‍👧",msgs:[{f:"ai",t:"Hola 👋 Soy AlexandrIA. Consuelo no ha contestado ninguna llamada ni el WhatsApp. 🚨 Recomendamos que alguien pase a verla.",time:"21:15"},{f:"user",t:"Gracias, ahora llamamos a la vecina.",time:"21:18"},{f:"ai",t:"Perfecto. Confirmadme cuando tengáis noticias 💙",time:"21:18"},{f:"user",t:"Estaba bien, sin batería el móvil 😅",time:"21:35"},{f:"ai",t:"¡Qué alivio! Cierro la alerta. Mañana retomamos 💙",time:"21:36"},{f:"sys",t:"✅ Alerta cerrada. Motivo: sin batería.",time:"21:36"}]},dailySummary:{label:"📋 Resumen diario",contact:"Familia de María",avatar:"👪",msgs:[{f:"ai",t:"¡Buenas noches! 🌙 Resumen de hoy de *María García López*:",time:"21:30"},{f:"ai",t:"😴 Sueño: *7h* ✅\n💊 Medicación: *Tomada* ✅\n🍽️ Comida: *Correcta* ✅\n🏃 Ejercicio: *Paseo 20min* ✅\n🚽 Baño: *3 veces* ✅\n📞 Llamadas: *3 de 3* ✅",time:"21:30"},{f:"ai",t:"⚠️ Nota: molestias en rodillas 2º día. Comentar con el médico.",time:"21:30"},{f:"user",t:"Muchas gracias 🙏",time:"21:33"},{f:"ai",t:"Para eso estamos 😊 Buenas noches 💙",time:"21:33"}]}};
+  function WhatsAppSim(){
+    const [sc,setSc]=useState("noAnswer");const [shown,setShown]=useState(1);const s=waScenarios[sc];const visible=s.msgs.slice(0,shown);
+    return <div style={{maxWidth:400,margin:"0 auto"}}>
+      <div style={{marginBottom:14}}><div style={{fontSize:20,fontWeight:800,color:P.primary}}>💬 Simulación WhatsApp</div></div>
+      <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>{Object.entries(waScenarios).map(([k,v])=><button key={k} onClick={()=>{setSc(k);setShown(1);}} style={{background:sc===k?"#25d366":P.white,color:sc===k?"#fff":P.primary,border:`1.5px solid ${sc===k?"#25d366":P.lightGray}`,borderRadius:20,padding:"5px 11px",fontSize:11,fontWeight:600,cursor:"pointer"}}>{v.label}</button>)}</div>
+      <div style={{borderRadius:18,overflow:"hidden",boxShadow:"0 16px 50px #00000033",border:"6px solid #1a1a2e"}}>
+        <div style={{background:"#075e54",padding:"9px 14px",display:"flex",alignItems:"center",gap:9}}><div style={{width:34,height:34,borderRadius:"50%",background:"#128c7e",display:"flex",alignItems:"center",justifyContent:"center",fontSize:17}}>{s.avatar}</div><div><div style={{color:"#fff",fontWeight:700,fontSize:13}}>{s.contact}</div><div style={{color:"#a8d5b5",fontSize:11}}>AlexandrIA · en línea</div></div></div>
+        <div style={{background:"#e5ddd5",padding:"10px 8px",minHeight:300,display:"flex",flexDirection:"column",gap:6}}>
+          <div style={{textAlign:"center"}}><span style={{background:"#ccc9",color:"#555",fontSize:10,borderRadius:7,padding:"2px 9px"}}>Hoy</span></div>
+          {visible.map((msg,i)=>{if(msg.f==="sys")return <div key={i} style={{textAlign:"center"}}><span style={{background:"#ccc9",color:"#444",fontSize:10,borderRadius:7,padding:"3px 9px"}}>{msg.t}</span></div>;const isAi=msg.f==="ai";return <div key={i} style={{display:"flex",justifyContent:isAi?"flex-start":"flex-end"}}><div style={{maxWidth:"75%",background:isAi?"#fff":"#dcf8c6",borderRadius:10,padding:"7px 10px",borderTopLeftRadius:isAi?2:10,borderTopRightRadius:isAi?10:2,boxShadow:"0 1px 2px #00000022"}}>{isAi&&<div style={{fontSize:10,color:"#075e54",fontWeight:700,marginBottom:2}}>AlexandrIA 🤖</div>}<div style={{fontSize:12,color:"#303030",lineHeight:1.5,whiteSpace:"pre-line"}}>{msg.t}</div><div style={{fontSize:10,color:"#888",textAlign:"right",marginTop:2}}>{msg.time}{!isAi&&" ✓✓"}</div></div></div>;})}
+        </div>
+        <div style={{background:"#f0f0f0",padding:"7px 9px",display:"flex",gap:7,alignItems:"center"}}><div style={{flex:1,background:"#fff",borderRadius:18,padding:"6px 13px",fontSize:12,color:"#aaa"}}>Escribe un mensaje...</div><div style={{width:32,height:32,borderRadius:"50%",background:shown<s.msgs.length?"#25d366":"#aaa",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,cursor:"pointer"}} onClick={()=>shown<s.msgs.length?setShown(n=>n+1):setShown(1)}>{shown<s.msgs.length?"▶":"🔄"}</div></div>
+      </div>
+    </div>;
+  }
+
+  const alexaFlows={morning:{label:"🌅 Mañana",steps:[{s:"alexa",t:"Buenos días. Soy AlexandrIA. ¿Cómo has descansado?"},{s:"user",t:"He dormido bien, unas 7 horas."},{s:"alexa",t:"¡Qué bien! ¿Has tomado la medicación?"},{s:"user",t:"Sí, ya la tomé."},{s:"alexa",t:"¿Cómo estás de ánimo?"},{s:"user",t:"Bien, quiero salir a pasear."},{s:"alexa",t:"¡Que disfrutes! Hasta esta tarde."}]},midday:{label:"☀️ Mediodía",steps:[{s:"alexa",t:"Buenas tardes. ¿Has comido bien?"},{s:"user",t:"Sí, he comido de todo."},{s:"alexa",t:"¿Has hecho ejercicio?"},{s:"user",t:"Un paseo de 20 minutos."},{s:"alexa",t:"¿Cómo llevas las rodillas?"},{s:"user",t:"Siguen cargadas."},{s:"alexa",t:"Lo anoto para tu médico. Hasta esta noche."}]},night:{label:"🌙 Noche",steps:[{s:"alexa",t:"Buenas noches. ¿Cómo ha ido el día?"},{s:"user",t:"Muy bien, vino mi hija."},{s:"alexa",t:"¡Qué alegría! ¿Fuiste al baño con normalidad?"},{s:"user",t:"Sí, tres veces."},{s:"alexa",t:"Recuerda la medicación de noche."},{s:"user",t:"Ahora mismo la tomo."},{s:"alexa",t:"Buenas noches. Que descanses."}]}};
+  function AlexaSim(){
+    const [flow,setFlow]=useState("morning");const [step,setStep]=useState(0);const cur=alexaFlows[flow];const visible=cur.steps.slice(0,step+1);const isUser=cur.steps[step]?.s==="user";
+    return <div style={{maxWidth:400,margin:"0 auto"}}>
+      <div style={{marginBottom:14}}><div style={{fontSize:20,fontWeight:800,color:P.primary}}>🔵 Simulación Alexa</div></div>
+      <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>{Object.entries(alexaFlows).map(([k,f])=><button key={k} onClick={()=>{setFlow(k);setStep(0);}} style={{background:flow===k?"#1a73e8":P.white,color:flow===k?"#fff":P.primary,border:`1.5px solid ${flow===k?"#1a73e8":P.lightGray}`,borderRadius:20,padding:"5px 13px",fontSize:11,fontWeight:600,cursor:"pointer"}}>{f.label}</button>)}</div>
+      <div style={{display:"flex",justifyContent:"center",marginBottom:16}}><div style={{textAlign:"center"}}><div style={{width:80,height:80,borderRadius:"50%",background:"linear-gradient(145deg,#2a2a2a,#1a1a1a)",boxShadow:isUser?"0 0 20px #00caff88":"0 8px 32px #00000066",display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,border:`4px solid ${isUser?"#00caff":"transparent"}`,margin:"0 auto"}}>🔊</div><div style={{marginTop:7,fontSize:11,fontWeight:600,color:isUser?"#0077aa":P.secondary}}>{isUser?"🎤 Escuchando...":"💬 AlexandrIA habla"}</div></div></div>
+      <div style={{background:"#0d1117",borderRadius:14,padding:14,minHeight:240,marginBottom:11,display:"flex",flexDirection:"column",gap:9}}>
+        <div style={{fontSize:9,color:P.accent,fontWeight:700,letterSpacing:1}}>TRANSCRIPCIÓN</div>
+        {visible.map((msg,i)=><div key={i} style={{display:"flex",gap:7,alignItems:"flex-start"}}><div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:msg.s==="alexa"?"#1a73e8":"#2a3a2a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11}}>{msg.s==="alexa"?"🔵":"👵"}</div><div><div style={{fontSize:9,color:msg.s==="alexa"?"#5b9bd5":"#4db8a0",fontWeight:700,marginBottom:1}}>{msg.s==="alexa"?"AlexandrIA":"Paciente"}</div><div style={{fontSize:12,color:"#e0e0e0",lineHeight:1.5}}>{msg.t}</div></div></div>)}
+      </div>
+      {step<cur.steps.length-1?<button onClick={()=>setStep(s=>s+1)} style={{width:"100%",background:isUser?"#00caff":"#1a73e8",color:"#fff",border:"none",borderRadius:9,padding:"10px",fontWeight:700,fontSize:13,cursor:"pointer"}}>{isUser?"🎤 Paciente responde →":"🔵 Alexa habla →"}</button>:<button onClick={()=>setStep(0)} style={{width:"100%",background:"#2a2a2a",color:"#fff",border:"none",borderRadius:9,padding:"10px",fontWeight:700,fontSize:13,cursor:"pointer"}}>🔄 Reiniciar</button>}
+    </div>;
+  }
+
+  function App(){
+    const [patients,setPatients]=useState(null);
+    const [view,setView]=useState("doctor");
+    const [role,setRole]=useState("doctor");
+    useEffect(()=>{const saved=loadPatients();setPatients(saved||mkDefault());},[]);
+    const persistUpdate=(updated,isNew=false)=>{setPatients(prev=>{const next=isNew?[...prev,updated]:prev.map(p=>p.id===updated.id?updated:p);savePatients(next);return next;});};
+    const persistDelete=(id)=>{setPatients(prev=>{const next=prev.filter(p=>p.id!==id);savePatients(next);return next;});};
+    const resolveAlert=(pid,msg)=>{const p=patients.find(pp=>pp.id===pid);if(!p)return;const updated={...p,alerts:p.alerts.filter(a=>a!==msg)};if(updated.alerts.length===0)updated.status="normal";persistUpdate(updated);};
+    if(!patients) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",color:P.gray}}>Cargando...</div>;
+    const alertCount=patients.flatMap(p=>p.alerts).length;
+    const doctorNav=[{k:"doctor",l:"👨‍⚕️ Pacientes"},{k:"alerts",l:`🚨 Alertas${alertCount>0?` (${alertCount})`:""}`},{k:"call",l:"📞 Llamada"},{k:"whatsapp",l:"💬 WhatsApp"},{k:"alexa",l:"🔵 Alexa"}];
+    const familyNav=[{k:"family",l:"👪 Mi familiar"},{k:"call",l:"📞 Llamada"},{k:"whatsapp",l:"💬 WhatsApp"},{k:"alexa",l:"🔵 Alexa"}];
+    const nav=role==="doctor"?doctorNav:familyNav;
+    return <div style={{fontFamily:"'Segoe UI',system-ui,sans-serif",background:P.light,minHeight:"100vh"}}>
+      <div style={{background:P.primary,padding:"13px 20px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <div><Logo size={17}/><div style={{color:"#a8c4e0",fontSize:11,marginTop:2}}>Seguimiento preventivo · personas mayores</div></div>
+        <div style={{display:"flex",gap:6}}>{["doctor","family"].map(r=><button key={r} onClick={()=>{setRole(r);setView(r==="doctor"?"doctor":"family");}} style={{background:role===r?P.accent:"transparent",color:"#fff",border:"1px solid #a8c4e0",borderRadius:18,padding:"5px 13px",fontSize:11,fontWeight:600,cursor:"pointer"}}>{r==="doctor"?"👨‍⚕️ Médico":"👪 Familia"}</button>)}</div>
+      </div>
+      <div style={{background:P.white,borderBottom:`1px solid ${P.lightGray}`,padding:"0 20px",display:"flex",overflowX:"auto"}}>
+        {nav.map(n=><button key={n.k} onClick={()=>setView(n.k)} style={{background:"none",border:"none",borderBottom:view===n.k?`3px solid ${P.secondary}`:"3px solid transparent",color:view===n.k?P.secondary:P.gray,padding:"11px 14px",fontSize:13,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",marginBottom:-1}}>{n.l}</button>)}
+      </div>
+      <div style={{maxWidth:860,margin:"0 auto",padding:"22px 18px"}}>
+        {view==="doctor"&&<DoctorView patients={patients} onUpdate={persistUpdate} onDelete={persistDelete}/>}
+        {view==="family"&&<FamilyView patients={patients}/>}
+        {view==="alerts"&&<AlertsView patients={patients} onResolve={resolveAlert}/>}
+        {view==="call"&&<PhoneSimulator/>}
+        {view==="whatsapp"&&<WhatsAppSim/>}
+        {view==="alexa"&&<AlexaSim/>}
+      </div>
+    </div>;
+  }
+
+  ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+  </script>
+</body>
+</html>
